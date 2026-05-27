@@ -1,0 +1,10 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: task_catalog_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: task_catalog
+    ports:
+      - "5433:5432"

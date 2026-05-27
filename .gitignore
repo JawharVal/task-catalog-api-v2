@@ -1,0 +1,20 @@
+# Go
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# Environment files
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
