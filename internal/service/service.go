@@ -3,9 +3,13 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
+	"task-catalog-api/internal/events"
 	"task-catalog-api/internal/model"
 	"task-catalog-api/internal/repository"
+	"task-catalog-api/internal/retry"
+	"time"
 )
 
 var (
@@ -17,18 +21,26 @@ type Service struct {
 	users      repository.UserRepository
 	categories repository.CategoryRepository
 	tasks      repository.TaskRepository
+	publisher  Publisher
+	policy     retry.Policy
 }
 
 func NewService(
 	users repository.UserRepository,
 	categories repository.CategoryRepository,
 	tasks repository.TaskRepository,
+	opts ...Option,
 ) *Service {
-	return &Service{
+	s := &Service{
 		users:      users,
 		categories: categories,
 		tasks:      tasks,
+		policy:     retry.Policy{Attempts: 3, Delay: 200 * time.Millisecond},
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Users
@@ -78,7 +90,11 @@ func (s *Service) CreateTask(ctx context.Context, task model.Task) (model.Task, 
 		return model.Task{}, ErrInvalidInput
 	}
 
-	return s.tasks.CreateTask(ctx, task)
+	created, err := s.tasks.CreateTask(ctx, task)
+	if err == nil {
+		s.emit(ctx, events.Event{TaskID: created.ID, Kind: "task.created", Status: created.Status})
+	}
+	return created, err
 }
 
 func (s *Service) GetTasks(ctx context.Context) ([]model.Task, error) {
@@ -102,7 +118,11 @@ func (s *Service) UpdateTaskStatus(ctx context.Context, id int64, status string)
 		return ErrInvalidInput
 	}
 
-	return s.tasks.UpdateTaskStatus(ctx, id, status)
+	err := s.tasks.UpdateTaskStatus(ctx, id, status)
+	if err == nil {
+		s.emit(ctx, events.Event{TaskID: id, Kind: "task.status_changed", Status: status})
+	}
+	return err
 }
 
 func (s *Service) DeleteTask(ctx context.Context, id int64) error {
@@ -110,5 +130,28 @@ func (s *Service) DeleteTask(ctx context.Context, id int64) error {
 		return ErrInvalidInput
 	}
 
-	return s.tasks.DeleteTask(ctx, id)
+	err := s.tasks.DeleteTask(ctx, id)
+	if err == nil {
+		s.emit(ctx, events.Event{TaskID: id, Kind: "task.deleted"})
+	}
+	return err
+}
+
+// Publisher sends task-domain events. The repository remains the source of truth.
+type Publisher interface {
+	Publish(context.Context, events.Event) error
+}
+type Option func(*Service)
+
+func WithPublisher(p Publisher) Option      { return func(s *Service) { s.publisher = p } }
+func WithRetryPolicy(p retry.Policy) Option { return func(s *Service) { s.policy = p } }
+func (s *Service) emit(ctx context.Context, e events.Event) {
+	if s.publisher == nil {
+		return
+	}
+	e.OccurredAt = time.Now().UTC()
+	if err := s.policy.Do(ctx, func(ctx context.Context) error { return s.publisher.Publish(ctx, e) }); err != nil {
+		// The DB operation has already succeeded. Do not retry the DB write.
+		log.Printf("Kafka publication failed for task %d (%s): %v", e.TaskID, e.Kind, err)
+	}
 }

@@ -29,7 +29,7 @@ func (r *PostgresRepository) GetAll(ctx context.Context) ([]model.User, error) {
 	}
 	defer rows.Close()
 
-	var users []model.User
+	users := []model.User{}
 	for rows.Next() {
 		var u model.User
 		if err := rows.Scan(&u.ID, &u.Name, &u.Email); err != nil {
@@ -63,7 +63,7 @@ func (r *PostgresRepository) GetAllCategories(ctx context.Context) ([]model.Cate
 	}
 	defer rows.Close()
 
-	var categories []model.Category
+	categories := []model.Category{}
 	for rows.Next() {
 		var c model.Category
 		if err := rows.Scan(&c.ID, &c.Name); err != nil {
@@ -98,7 +98,7 @@ func (r *PostgresRepository) CreateTask(ctx context.Context, task model.Task) (m
 
 func (r *PostgresRepository) GetAllTasks(ctx context.Context) ([]model.Task, error) {
 	query := `
-		SELECT id, title, description, status, user_id, category_id, created_at
+		SELECT id, title, COALESCE(description, ''), status, COALESCE(user_id, 0), COALESCE(category_id, 0), created_at
 		FROM tasks
 		ORDER BY id
 	`
@@ -109,7 +109,7 @@ func (r *PostgresRepository) GetAllTasks(ctx context.Context) ([]model.Task, err
 	}
 	defer rows.Close()
 
-	var tasks []model.Task
+	tasks := []model.Task{}
 	for rows.Next() {
 		var t model.Task
 		if err := rows.Scan(
@@ -134,7 +134,7 @@ func (r *PostgresRepository) GetTaskByID(ctx context.Context, id int64) (model.T
 	var task model.Task
 
 	query := `
-		SELECT id, title, description, status, user_id, category_id, created_at
+		SELECT id, title, COALESCE(description, ''), status, COALESCE(user_id, 0), COALESCE(category_id, 0), created_at
 		FROM tasks
 		WHERE id = $1
 	`
@@ -154,12 +154,25 @@ func (r *PostgresRepository) GetTaskByID(ctx context.Context, id int64) (model.T
 
 func (r *PostgresRepository) UpdateTaskStatus(ctx context.Context, id int64, status string) error {
 	query := `UPDATE tasks SET status = $1 WHERE id = $2`
-	_, err := r.db.ExecContext(ctx, query, status, id)
-	return err
+	result, err := r.db.ExecContext(ctx, query, status, id)
+	return affected(result, err)
 }
 
 func (r *PostgresRepository) DeleteTask(ctx context.Context, id int64) error {
 	query := `DELETE FROM tasks WHERE id = $1`
-	_, err := r.db.ExecContext(ctx, query, id)
-	return err
+	result, err := r.db.ExecContext(ctx, query, id)
+	return affected(result, err)
+}
+func affected(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }

@@ -6,7 +6,7 @@ import (
 
 	"task-catalog-api/internal/model"
 
-	"github.com/stretchr/testify/require"
+	"errors"
 )
 
 func TestCreateUser_InvalidInput(t *testing.T) {
@@ -17,7 +17,9 @@ func TestCreateUser_InvalidInput(t *testing.T) {
 		Email: "",
 	})
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestCreateUser_EmptyName(t *testing.T) {
@@ -28,7 +30,9 @@ func TestCreateUser_EmptyName(t *testing.T) {
 		Email: "test@example.com",
 	})
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestCreateUser_EmptyEmail(t *testing.T) {
@@ -39,7 +43,9 @@ func TestCreateUser_EmptyEmail(t *testing.T) {
 		Email: "",
 	})
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestCreateCategory_InvalidInput(t *testing.T) {
@@ -49,7 +55,9 @@ func TestCreateCategory_InvalidInput(t *testing.T) {
 		Name: "",
 	})
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestCreateTask_InvalidTitle(t *testing.T) {
@@ -61,7 +69,9 @@ func TestCreateTask_InvalidTitle(t *testing.T) {
 		CategoryID: 1,
 	})
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestCreateTask_InvalidUserID(t *testing.T) {
@@ -73,7 +83,9 @@ func TestCreateTask_InvalidUserID(t *testing.T) {
 		CategoryID: 1,
 	})
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestCreateTask_InvalidCategoryID(t *testing.T) {
@@ -85,7 +97,9 @@ func TestCreateTask_InvalidCategoryID(t *testing.T) {
 		CategoryID: 0,
 	})
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestGetUserByID_InvalidID(t *testing.T) {
@@ -93,7 +107,9 @@ func TestGetUserByID_InvalidID(t *testing.T) {
 
 	_, err := s.GetUserByID(context.Background(), 0)
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestGetTaskByID_InvalidID(t *testing.T) {
@@ -101,7 +117,9 @@ func TestGetTaskByID_InvalidID(t *testing.T) {
 
 	_, err := s.GetTaskByID(context.Background(), 0)
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestUpdateTaskStatus_InvalidID(t *testing.T) {
@@ -109,7 +127,9 @@ func TestUpdateTaskStatus_InvalidID(t *testing.T) {
 
 	err := s.UpdateTaskStatus(context.Background(), 0, "done")
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestUpdateTaskStatus_InvalidStatus(t *testing.T) {
@@ -117,7 +137,9 @@ func TestUpdateTaskStatus_InvalidStatus(t *testing.T) {
 
 	err := s.UpdateTaskStatus(context.Background(), 1, "wrong_status")
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestUpdateTaskStatus_ValidStatuses(t *testing.T) {
@@ -130,7 +152,9 @@ func TestUpdateTaskStatus_ValidStatuses(t *testing.T) {
 
 			err := s.UpdateTaskStatus(context.Background(), 1, status)
 
-			require.NoError(t, err)
+			if err != nil {
+				t.Fatal(err)
+			}
 		})
 	}
 }
@@ -140,7 +164,9 @@ func TestDeleteTask_InvalidID(t *testing.T) {
 
 	err := s.DeleteTask(context.Background(), 0)
 
-	require.ErrorIs(t, err, ErrInvalidInput)
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
 }
 
 func TestDeleteTask_ValidID(t *testing.T) {
@@ -149,7 +175,9 @@ func TestDeleteTask_ValidID(t *testing.T) {
 
 	err := s.DeleteTask(context.Background(), 1)
 
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 type mockTaskRepository struct{}

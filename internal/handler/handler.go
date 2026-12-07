@@ -1,15 +1,16 @@
 package handler
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
+	"task-catalog-api/internal/generic"
 	"task-catalog-api/internal/model"
 	"task-catalog-api/internal/service"
-
-	"github.com/go-chi/chi/v5"
 )
 
 type Handler struct {
@@ -21,20 +22,20 @@ func NewHandler(service *service.Service) *Handler {
 }
 
 func (h *Handler) Routes() http.Handler {
-	r := chi.NewRouter()
+	r := http.NewServeMux()
 
-	r.Post("/users", h.createUser)
-	r.Get("/users", h.getUsers)
-	r.Get("/users/{id}", h.getUserByID)
+	r.HandleFunc("POST /users", h.createUser)
+	r.HandleFunc("GET /users", h.getUsers)
+	r.HandleFunc("GET /users/{id}", h.getUserByID)
 
-	r.Post("/categories", h.createCategory)
-	r.Get("/categories", h.getCategories)
+	r.HandleFunc("POST /categories", h.createCategory)
+	r.HandleFunc("GET /categories", h.getCategories)
 
-	r.Post("/tasks", h.createTask)
-	r.Get("/tasks", h.getTasks)
-	r.Get("/tasks/{id}", h.getTaskByID)
-	r.Patch("/tasks/{id}/status", h.updateTaskStatus)
-	r.Delete("/tasks/{id}", h.deleteTask)
+	r.HandleFunc("POST /tasks", h.createTask)
+	r.HandleFunc("GET /tasks", h.getTasks)
+	r.HandleFunc("GET /tasks/{id}", h.getTaskByID)
+	r.HandleFunc("PATCH /tasks/{id}/status", h.updateTaskStatus)
+	r.HandleFunc("DELETE /tasks/{id}", h.deleteTask)
 
 	return r
 }
@@ -52,7 +53,11 @@ func writeError(w http.ResponseWriter, status int, message string) {
 }
 
 func parseID(r *http.Request) (int64, error) {
-	return strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		return 0, service.ErrInvalidInput
+	}
+	return id, nil
 }
 
 // Users
@@ -60,7 +65,7 @@ func parseID(r *http.Request) (int64, error) {
 func (h *Handler) createUser(w http.ResponseWriter, r *http.Request) {
 	var req CreateUserRequest
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
@@ -72,7 +77,7 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		log.Println("create user error:", err)
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeCreateError(w, err)
 		return
 	}
 
@@ -87,6 +92,9 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if name := strings.ToLower(r.URL.Query().Get("name")); name != "" {
+		users = generic.Filter(users, func(u model.User) bool { return strings.Contains(strings.ToLower(u.Name), name) })
+	}
 	writeJSON(w, http.StatusOK, users)
 }
 
@@ -100,7 +108,11 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request) {
 	user, err := h.service.GetUserByID(r.Context(), id)
 	if err != nil {
 		log.Println("get user error:", err)
-		writeError(w, http.StatusNotFound, "user not found")
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, 404, "user not found")
+		} else {
+			writeError(w, 500, "internal error")
+		}
 		return
 	}
 
@@ -112,7 +124,7 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) createCategory(w http.ResponseWriter, r *http.Request) {
 	var req CreateCategoryRequest
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
@@ -123,7 +135,7 @@ func (h *Handler) createCategory(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		log.Println("create category error:", err)
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeCreateError(w, err)
 		return
 	}
 
@@ -146,7 +158,7 @@ func (h *Handler) getCategories(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
 	var req CreateTaskRequest
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
@@ -160,7 +172,7 @@ func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		log.Println("create task error:", err)
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeCreateError(w, err)
 		return
 	}
 
@@ -175,6 +187,9 @@ func (h *Handler) getTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if status := r.URL.Query().Get("status"); status != "" {
+		tasks = generic.Filter(tasks, func(t model.Task) bool { return t.Status == status })
+	}
 	writeJSON(w, http.StatusOK, tasks)
 }
 
@@ -188,7 +203,11 @@ func (h *Handler) getTaskByID(w http.ResponseWriter, r *http.Request) {
 	task, err := h.service.GetTaskByID(r.Context(), id)
 	if err != nil {
 		log.Println("get task error:", err)
-		writeError(w, http.StatusNotFound, "task not found")
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, 404, "task not found")
+		} else {
+			writeError(w, 500, "internal error")
+		}
 		return
 	}
 
@@ -204,7 +223,7 @@ func (h *Handler) updateTaskStatus(w http.ResponseWriter, r *http.Request) {
 
 	var req UpdateTaskStatusRequest
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
@@ -213,8 +232,12 @@ func (h *Handler) updateTaskStatus(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Println("update task status error:", err)
 
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, 404, "task not found")
+			return
+		}
 		if errors.Is(err, service.ErrInvalidInput) {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeError(w, http.StatusBadRequest, "invalid request or database constraint")
 			return
 		}
 
@@ -237,9 +260,33 @@ func (h *Handler) deleteTask(w http.ResponseWriter, r *http.Request) {
 	err = h.service.DeleteTask(r.Context(), id)
 	if err != nil {
 		log.Println("delete task error:", err)
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, 404, "task not found")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// SQLState is implemented by the PostgreSQL driver; do not leak SQL details.
+func writeCreateError(w http.ResponseWriter, err error) {
+	if errors.Is(err, service.ErrInvalidInput) {
+		writeError(w, 400, "invalid input")
+		return
+	}
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) {
+		switch state.SQLState() {
+		case "23505":
+			writeError(w, 409, "record already exists")
+			return
+		case "23503", "23502", "23514":
+			writeError(w, 400, "invalid reference or constraint")
+			return
+		}
+	}
+	writeError(w, 500, "internal error")
 }

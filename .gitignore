@@ -18,3 +18,10 @@ Thumbs.db
 
 # Logs
 *.log
+# Local profiling output (recorded evidence in evidence/ is separate)
+/profiles/
+*.prof
+*.dump
+
+# Keep recorded profile evidence under version control if desired
+!/evidence/*.prof
