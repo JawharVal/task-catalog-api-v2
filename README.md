@@ -1,70 +1,52 @@
-# Task Catalog API
+# Task Catalog API V2
 
-REST API для управления пользователями, категориями и задачами на языке Go. Проект продолжает разработку сервиса первого семестра: сохраняет работу с PostgreSQL и добавляет обобщённые функции, Functional Options, повторные попытки, обмен событиями через Apache Kafka, синхронизацию общих данных и профилирование.
+REST API на Go для управления пользователями, категориями и задачами. Проект является продолжением [Task Catalog API](https://github.com/JawharVal/task-catalog-api), разработанного в первом семестре.
 
 ## Возможности
 
 - Создание и просмотр пользователей и категорий.
 - Создание, просмотр, изменение статуса и удаление задач.
 - Фильтрация задач по статусу и пользователей по имени.
-- Публикация и получение событий жизненного цикла задач через Kafka.
-- Счётчики полученных событий, доступные через HTTP API.
-- Повторные попытки при временных ошибках Kafka.
-- Модульные тесты, проверка гонок данных и воспроизводимое профилирование.
+- Отправка и получение событий задач через Kafka, подсчёт полученных событий.
+- Повторные попытки при временных ошибках Kafka, тестирование и профилирование.
 
 ## Технологии
 
-| Компонент | Технология |
-|---|---|
-| Язык | Go 1.26.3 |
-| HTTP API | `net/http`, JSON |
-| База данных | PostgreSQL 16, `database/sql`, `github.com/lib/pq` |
-| Брокер сообщений | Apache Kafka (Confluent 7.7.1) |
-| Взаимодействие с Kafka | Confluent Kafka REST Proxy v2, HTTP-клиент Go |
-| Окружение | Docker Compose |
-| Тестирование | `testing`, `httptest`, Go race detector |
-| Профилирование | `go tool pprof` |
+Go 1.26.3, `net/http`, PostgreSQL 16 (`database/sql`, `lib/pq`), Apache Kafka и Confluent REST Proxy 7.7.1, Docker Compose, `testing`, `httptest`, `pprof`.
 
-## Архитектура
+## Архитектура и структура проекта
 
-HTTP-обработчики принимают запросы, проверяют формат данных и вызывают сервисный слой. Сервис содержит бизнес-логику и обращается к репозиториям через интерфейсы. PostgreSQL хранит основные данные. После успешного создания задачи, изменения статуса или удаления сервис публикует событие в Kafka. Consumer получает события и обновляет общие счётчики.
-
-### Структура проекта
+HTTP-обработчики принимают запросы и передают их сервисному слою. Сервис выполняет бизнес-логику, работает с PostgreSQL через репозитории и публикует события в Kafka через REST Proxy. Consumer получает события и обновляет счётчики.
 
 ```text
-task-catalog-api/
-├── cmd/server/           # Точка входа, запуск HTTP и Kafka consumer
+task-catalog-api-v2/
+├── cmd/server/         # Запуск приложения
 ├── internal/
-│   ├── events/           # События и потокобезопасные счётчики
-│   ├── generic/          # Обобщённая фильтрация
-│   ├── handler/          # HTTP-обработчики и DTO
-│   ├── kafka/            # Producer и consumer через REST Proxy
-│   ├── model/            # Модели предметной области
-│   ├── repository/       # Интерфейсы и PostgreSQL-репозиторий
-│   ├── retry/            # Политика повторных попыток
-│   └── service/          # Бизнес-логика и Functional Options
-├── migrations/           # SQL-схема и её применение
-├── scripts/              # Запуск, демонстрация и профилирование
+│   ├── events/         # События и счётчики
+│   ├── generic/        # Обобщённая фильтрация
+│   ├── handler/        # HTTP-обработчики
+│   ├── kafka/          # Producer и consumer
+│   ├── model/          # Модели данных
+│   ├── repository/     # Работа с PostgreSQL
+│   ├── retry/          # Повторные попытки
+│   └── service/        # Бизнес-логика и Functional Options
+├── migrations/         # SQL-схема
+├── scripts/            # Запуск, демонстрация, профилирование
 ├── docker-compose.yml
 ├── go.mod
-├── go.sum
-└── README.md
+└── go.sum
 ```
 
-## Запуск
+## Установка и запуск
 
-Требуются Go 1.26.3, Docker Desktop (с Linux-контейнерами и Docker Compose), Git и PowerShell для выполнения вспомогательных скриптов.
+Необходимы Go 1.26.3, Git, Docker Desktop с Docker Compose и PowerShell.
 
 ```powershell
-git clone https://github.com/JawharVal/task-catalog-api.git
-cd task-catalog-api
+git clone https://github.com/JawharVal/task-catalog-api-v2.git
+cd task-catalog-api-v2
 ```
 
-Если изменения второго семестра опубликованы в отдельной ветке `semester-2`, выполните `git switch semester-2`.
-
-### Windows: запуск через скрипт
-
-Запустите Docker Desktop. В первом терминале PowerShell из корня проекта:
+Запустите Docker Desktop, затем выполните в PowerShell:
 
 ```powershell
 $env:CGO_ENABLED = "0"
@@ -72,196 +54,87 @@ $env:HTTP_ADDR = "127.0.0.1:18080"
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
 
-Скрипт запускает контейнеры, ожидает готовности Kafka и PostgreSQL, загружает зависимости и запускает приложение. Миграция применяется при старте. Оставьте терминал открытым.
+Скрипт запускает контейнеры, проверяет готовность PostgreSQL и Kafka, загружает зависимости и запускает сервер. Миграция базы применяется автоматически.
 
 | Компонент | Адрес |
 |---|---|
-| HTTP API (при настройке выше) | `http://127.0.0.1:18080` |
+| HTTP API | `http://127.0.0.1:18080` |
 | PostgreSQL | `127.0.0.1:5433` |
 | Kafka REST Proxy | `http://127.0.0.1:8082` |
-| Kafka внутри Docker-сети | `kafka:29092` |
+| Kafka (в сети Docker) | `kafka:29092` |
 
-В другом терминале проверьте доступность API:
+Настройки можно изменить через переменные `HTTP_ADDR`, `DATABASE_URL` и `KAFKA_REST_URL`. По умолчанию сервер использует порт 8080; в примерах выбран 18080, соответствующий `scripts/demo.ps1`. Учётные данные PostgreSQL в Docker Compose предназначены для локальной разработки.
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:18080/events/stats
-```
+### Демонстрация
 
-### Ручной запуск
-
-```powershell
-docker compose up -d
-docker compose ps
-Invoke-RestMethod http://127.0.0.1:8082/topics
-go mod download
-$env:HTTP_ADDR = "127.0.0.1:18080"
-go run ./cmd/server
-```
-
-Перед запуском Go убедитесь, что PostgreSQL готов принимать подключения, а REST Proxy возвращает тему `task-events`. Скрипт `start.ps1` выполняет эти проверки автоматически.
-
-### Конфигурация
-
-| Переменная окружения | Значение по умолчанию |
-|---|---|
-| `HTTP_ADDR` | `127.0.0.1:8080` |
-| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5433/task_catalog?sslmode=disable` |
-| `KAFKA_REST_URL` | `http://127.0.0.1:8082` |
-
-Значения PostgreSQL предназначены только для локального учебного окружения. Не используйте такие учётные данные в публичном развёртывании.
-
-Если порт 8080 занят, используйте 18080, как в примерах. При изменении адреса API проверьте также `$base` в `scripts/demo.ps1`.
-
-Для завершения работы нажмите Ctrl+C в терминале сервера, затем выполните `docker compose down`. Данные сохраняются в Docker volumes. Команда `docker compose down -v` удаляет тома с данными, поэтому для обычной остановки она не нужна.
-
-## REST API
-
-Все тела запросов и ответов с данными используют JSON. Допустимые статусы задач: `new`, `in_progress`, `done`.
-
-| Метод | Путь | Назначение |
-|---|---|---|
-| POST | `/users` | Создать пользователя |
-| GET | `/users` | Получить пользователей; фильтр `?name=...` |
-| GET | `/users/{id}` | Получить пользователя по ID |
-| POST | `/categories` | Создать категорию |
-| GET | `/categories` | Получить категории |
-| POST | `/tasks` | Создать задачу |
-| GET | `/tasks` | Получить задачи; фильтр `?status=done` |
-| GET | `/tasks/{id}` | Получить задачу по ID |
-| PATCH | `/tasks/{id}/status` | Изменить статус |
-| DELETE | `/tasks/{id}` | Удалить задачу |
-| GET | `/events/stats` | Получить счётчики событий Kafka |
-
-### Пример работы (PowerShell)
-
-```powershell
-$base = 'http://127.0.0.1:18080'
-$tag = [guid]::NewGuid().ToString('N').Substring(0,8)
-$user = Invoke-RestMethod "$base/users" -Method Post `
-    -ContentType 'application/json' `
-    -Body (@{name='Иван'; email="ivan-$tag@example.com"} | ConvertTo-Json)
-
-$category = Invoke-RestMethod "$base/categories" -Method Post `
-    -ContentType 'application/json' `
-    -Body (@{name="Учёба $tag"} | ConvertTo-Json)
-
-$task = Invoke-RestMethod "$base/tasks" -Method Post `
-    -ContentType 'application/json' `
-    -Body (@{title='Подготовить отчёт'; description='Go API';
-        user_id=$user.id; category_id=$category.id} | ConvertTo-Json)
-
-Invoke-RestMethod "$base/tasks/$($task.id)/status" -Method Patch `
-    -ContentType 'application/json' -Body '{"status":"done"}'
-
-Invoke-RestMethod "$base/tasks?status=done"
-Invoke-RestMethod "$base/users?name=Иван"
-Invoke-RestMethod "$base/tasks/$($task.id)" -Method Delete
-Start-Sleep -Seconds 3
-Invoke-RestMethod "$base/events/stats"
-```
-
-### Автоматическая демонстрация
-
-Во втором терминале проверьте, что `$base` в `scripts/demo.ps1` соответствует адресу сервера (`http://127.0.0.1:18080` в приведённом примере), затем выполните:
+Не закрывая сервер, откройте второй терминал в корне проекта:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 ```
 
-Скрипт создаёт пользователя, категорию и задачу, изменяет статус, проверяет фильтры, удаляет задачу и ожидает увеличения счётчиков всех трёх типов событий.
+Скрипт проверяет создание пользователя, категории и задачи, изменение статуса, фильтрацию, удаление задачи и получение трёх типов событий Kafka.
 
-Ожидаемое сообщение:
+Для остановки сервера нажмите Ctrl+C, затем выполните `docker compose down` (данные в томах сохраняются).
 
-```text
-Demo passed: CRUD, generic filters and Kafka counters.
-```
+## REST API
+
+Формат данных — JSON. Статусы задач: `new`, `in_progress`, `done`.
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/users` | Создать пользователя |
+| GET | `/users` | Список пользователей (`?name=...`) |
+| GET | `/users/{id}` | Получить пользователя |
+| POST | `/categories` | Создать категорию |
+| GET | `/categories` | Список категорий |
+| POST | `/tasks` | Создать задачу |
+| GET | `/tasks` | Список задач (`?status=done`) |
+| GET | `/tasks/{id}` | Получить задачу |
+| PATCH | `/tasks/{id}/status` | Изменить статус |
+| DELETE | `/tasks/{id}` | Удалить задачу |
+| GET | `/events/stats` | Счётчики событий Kafka |
 
 ## Реализация второго семестра
 
-| Тема | Реализация | Исходный код |
+| Тема | Реализация | Код |
 |---|---|---|
-| Дженерики | `Filter[T]`: фильтрация пользователей и задач; тесты для `int`, `string`, `model.Task` | [internal/generic](internal/generic) |
-| Паттерны | Functional Options: `WithPublisher`, `WithRetryPolicy` | [internal/service](internal/service) |
-| Повторные попытки | Ограниченное число попыток, экспоненциальная задержка, классификация ошибок | [internal/retry](internal/retry), [internal/kafka](internal/kafka) |
-| Kafka | Producer, consumer, topic и consumer group | [internal/kafka](internal/kafka) |
-| Модель памяти и синхронизация | `sync.Mutex`, защищённая map и копирование при чтении, конкурентный тест | [internal/events](internal/events) |
-| Профилирование | CPU и memory profiles под фиксированной нагрузкой | [handler_test.go](internal/handler/handler_test.go), [profiles.ps1](scripts/profiles.ps1) |
-
-### Дженерики
-
-Функция `Filter[T]` принимает срез элементов произвольного типа и предикат `func(T) bool`, возвращая элементы, удовлетворяющие условию. Один алгоритм используется для разных моделей без дублирования кода.
-
-### Functional Options
-
-Конструктор `NewService` принимает репозитории и набор необязательных параметров `Option`. Функции `WithPublisher` и `WithRetryPolicy` позволяют настроить отправку событий и политику повторных попыток без изменения основной сигнатуры конструктора.
-
-### Повторные попытки
-
-`retry.Policy.Do` выполняет операцию до заданного числа попыток. Для producer установлены три попытки, с задержками 200 и 400 мс между ними. Повторяются только ошибки, классифицированные как временные. Ожидание учитывает отмену контекста. После исчерпания попыток ошибка публикации записывается в журнал.
+| Дженерики | `Filter[T]` для задач и пользователей; тесты для `int`, `string`, `model.Task` | [generic](internal/generic) |
+| Паттерны | Functional Options: `WithPublisher`, `WithRetryPolicy` | [service](internal/service) |
+| Повторные попытки | До трёх попыток при временных ошибках, задержки 200 и 400 мс, логирование ошибок | [retry](internal/retry) |
+| Kafka | Producer, consumer, topic и consumer group | [kafka](internal/kafka) |
+| Синхронизация | `sync.Mutex` защищает общие счётчики, при чтении возвращается копия map | [events](internal/events) |
+| Профилирование | CPU- и memory-профили под воспроизводимой нагрузкой | [handler_test.go](internal/handler/handler_test.go) |
 
 ## Kafka
 
-- Topic: `task-events` (3 партиции, replication factor 1 в локальном окружении).
+- Topic: `task-events` (3 партиции).
 - Consumer group: `task-catalog-grade3`.
-- Ключ сообщения: ID задачи в строковом представлении.
-- Формат значения: JSON.
+- Ключ сообщения — ID задачи, значение — JSON.
+- Типы событий: `task.created`, `task.status_changed`, `task.deleted`.
 
-| Тип события | Когда публикуется |
-|---|---|
-| `task.created` | После создания задачи |
-| `task.status_changed` | После изменения статуса |
-| `task.deleted` | После удаления задачи |
-
-Пример значения сообщения:
-
-```json
-{
-  "task_id": 1,
-  "kind": "task.status_changed",
-  "status": "done",
-  "occurred_at": "2026-12-07T12:00:00Z"
-}
-```
-
-Go-клиент отправляет события через HTTP-интерфейс Confluent REST Proxy; сообщения хранятся в реальном брокере Kafka. Consumer создаёт экземпляр в consumer group, подписывается на тему и опрашивает REST Proxy. Используется автоматическая фиксация offset. При временной ошибке или исчезновении экземпляра (`40403`) выполняются ограниченные повторные попытки открытия сессии (до трёх попыток). При исчерпании попыток необходимо перезапустить сервис после устранения ошибки.
-
-Счётчики хранятся в памяти процесса. `sync.Mutex` защищает операции записи и чтения; `Snapshot` возвращает копию map, чтобы HTTP-обработчик не обращался к изменяемым данным без блокировки.
-
-Проверить сообщения напрямую в Kafka можно отдельным консольным consumer:
+Producer отправляет события после успешных операций с задачами. Consumer подписывается на топик через REST Proxy и обновляет счётчики. При временной ошибке или исчезновении consumer-сессии выполняются ограниченные повторные попытки.
 
 ```powershell
-docker compose exec -T kafka kafka-console-consumer --bootstrap-server kafka:29092 --topic task-events --from-beginning --timeout-ms 10000
+Invoke-RestMethod http://127.0.0.1:18080/events/stats
+docker compose exec -T kafka kafka-consumer-groups --bootstrap-server kafka:29092 --describe --group task-catalog-grade3
 ```
 
-Эта команда читает доступные сообщения и завершается по тайм-ауту при отсутствии новых.
+Счётчики хранятся в памяти процесса, offset фиксируется автоматически. Гарантированная доставка событий при длительном отказе Kafka не предусмотрена: после исчерпания попыток ошибка записывается в журнал.
 
 ## Тестирование
 
-Из корня проекта:
-
 ```powershell
+$env:CGO_ENABLED = "0"
 go test ./... -short -count=1
 go vet ./...
 ```
 
-Тесты покрывают обобщённую фильтрацию, бизнес-логику, HTTP-фильтрацию, синхронизацию счётчиков, retry и HTTP-взаимодействие с Kafka REST Proxy, включая повторное создание отсутствующей consumer-сессии. Флаг `-short` пропускает отдельную нагрузочную проверку.
-
-### Race detector
-
-На Windows для `go test -race` нужен CGO и совместимый компилятор C. Вместо установки GCC можно выполнить проверку в официальном Linux-образе Go:
+Проверка гонок данных в Docker (без установки GCC на Windows):
 
 ```powershell
 docker run --rm --mount "type=bind,source=$($PWD.Path),target=/app" -w /app -e CGO_ENABLED=1 golang:1.26.3 go test -race ./... -short -count=1
 ```
-
-При наличии поддерживаемого компилятора C на хосте возможен обычный запуск:
-
-```powershell
-$env:CGO_ENABLED = "1"
-go test -race ./... -short -count=1
-```
-
-Если GCC на Windows отсутствует, используйте Docker-вариант. Сообщение `cgo: C compiler "gcc" not found` означает ошибку окружения, а не обнаруженную гонку.
 
 ## Профилирование
 
@@ -269,25 +142,8 @@ go test -race ./... -short -count=1
 powershell -ExecutionPolicy Bypass -File .\scripts\profiles.ps1
 ```
 
-Скрипт запускает `TestProfileWorkload`: 10 000 запросов `GET /tasks?status=done` к реальному HTTP-обработчику с детерминированным репозиторием из 500 задач в памяти. Это позволяет воспроизводить нагрузку независимо от состояния PostgreSQL. Профилирование не измеряет время выполнения SQL-запросов или работу Kafka.
+Тест `TestProfileWorkload` выполняет 10 000 запросов `GET /tasks?status=done` к HTTP-обработчику с фиксированным набором из 500 задач в памяти. SQL-запросы и работа Kafka в эту нагрузку не входят.
 
-Результаты сохраняются локально в `profiles/`:
+Профили `cpu.prof`, `memory.prof` и тестовый файл `handler.test.exe` сохраняются в локальной папке `profiles/`. Скрипт также выводит результаты анализа через `go tool pprof`.
 
-- `cpu.prof` — профиль CPU;
-- `memory.prof` — профиль выделений памяти;
-- `handler.test.exe` — тестовый исполняемый файл для анализа профилей.
-
-Повторный анализ:
-
-```powershell
-go tool pprof -top .\profiles\handler.test.exe .\profiles\cpu.prof
-go tool pprof -top -alloc_space .\profiles\handler.test.exe .\profiles\memory.prof
-```
-
-### Результаты проверок
-
-При локальном запуске 7 декабря 2026 г. прошла демонстрация REST API с PostgreSQL и Kafka, включая получение всех трёх типов событий. Модульные тесты прошли в Windows, а проверка `-race` — в Docker с Go 1.26.3 (гонок данных в выполненных тестах не обнаружено). `go vet` не вывел диагностических сообщений.
-
-Нагрузочный тест на Windows завершился за 2,69 с. По CPU-профилю суммарные сэмплы составили 3,45 с; `encoding/json.appendCompact` занял 12,17% собственных сэмплов, а `encoding/json.structEncoder.encode` — 49,57% накопленных. По memory-профилю (`alloc_space`) суммарно выделено 1013,74 МБ: `Filter` — 43,20%, `bytes.growSlice` — 38,57%. Это накопленный объём выделений за весь тест, а не пиковое потребление оперативной памяти. Результаты зависят от окружения и могут отличаться при повторном запуске.
-
-
+При проверке, демонстрация с PostgreSQL и Kafka и модульные тесты прошли успешно; race detector в Docker не обнаружил гонок в выполненных тестах. Получены оба профиля.
