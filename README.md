@@ -27,21 +27,6 @@ REST API для управления пользователями, катего�
 
 ## Архитектура
 
-```mermaid
-flowchart LR
-    A[HTTP client] --> B[HTTP handlers]
-    B --> C[Service]
-    C --> D[Repository]
-    D --> E[(PostgreSQL)]
-    C --> F[Kafka producer + retry]
-    F --> G[REST Proxy]
-    G --> H[(Kafka: task-events)]
-    H --> G
-    G --> I[Kafka consumer]
-    I --> J[Event counters + Mutex]
-    J --> K[GET /events/stats]
-```
-
 HTTP-обработчики принимают запросы, проверяют формат данных и вызывают сервисный слой. Сервис содержит бизнес-логику и обращается к репозиториям через интерфейсы. PostgreSQL хранит основные данные. После успешного создания задачи, изменения статуса или удаления сервис публикует событие в Kafka. Consumer получает события и обновляет общие счётчики.
 
 ### Структура проекта
